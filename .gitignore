@@ -1,0 +1,15 @@
+# 作業系統與編輯器暫存
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE / 專案本機設定
+.vscode/
+.idea/
+
+# 若日後加入建置工具或測試輸出
+node_modules/
+dist/
+coverage/
