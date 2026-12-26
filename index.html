@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>FEZ 戰術連線對戰 - 完整終極版 (盾戰暈眩)</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --panel: rgba(15, 23, 42, 0.92);
+    --border: #26364d;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --blue: #38bdf8;
+    --red: #fb7185;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 14px;
+    background: radial-gradient(circle at 50% 0%, #132238 0%, var(--bg) 68%);
+    color: var(--text);
+    font-family: "Segoe UI", "Noto Sans TC", sans-serif;
+  }
+  .shell { max-width: 960px; margin: 0 auto; }
+  .top-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    padding: 10px 12px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,0.35);
+  }
+  .brand { font-weight: 800; letter-spacing: 0.06em; color: var(--gold); margin-right: 4px; font-size: 14px; }
+  input {
+    padding: 6px 8px; background: #0b1220; color: #f8fafc;
+    border: 1px solid #334155; border-radius: 6px; font-size: 13px;
+  }
+  #roomInput { width: 155px; }
+  .num-inp { width: 52px; text-align: center; }
+  button {
+    padding: 6px 10px; cursor: pointer; background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+    color: #fff; border: 1px solid #60a5fa44; border-radius: 6px; font-weight: 700; font-size: 12px;
+  }
+  button:hover { filter: brightness(1.12); }
+  button.sec { background: #1e293b; border-color: #475569; }
+  button.warn { background: #7f1d1d; border-color: #f8717155; }
+  .pill {
+    margin-left: auto; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    font-size: 12px; color: var(--muted);
+  }
+  .pill b { color: #f8fafc; }
+  .hud {
+    margin-top: 8px; padding: 8px 12px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .hud-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .cfg-inline { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .lane-bar {
+    position: relative; height: 12px; background: linear-gradient(90deg, #1d4ed8, #0f172a 50%, #be123c);
+    border-radius: 999px; overflow: hidden; border: 1px solid #334155;
+  }
+  .lane-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 50%;
+    background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.14s ease;
+  }
+  .lane-pin {
+    position: absolute; top: -2px; width: 5px; height: 16px; background: var(--gold);
+    border-radius: 2px; transform: translateX(-50%); box-shadow: 0 0 8px var(--gold);
+  }
+  .canvas-wrap {
+    position: relative; margin-top: 8px; border-radius: 12px; overflow: hidden;
+    border: 1px solid #3b82f666; box-shadow: 0 18px 45px rgba(0,0,0,0.55);
+  }
+  canvas { display: block; width: 100%; height: auto; background: #0b1320; cursor: crosshair; }
+  .dock {
+    margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    font-size: 12px; color: var(--muted);
+  }
+  .dock .tag { padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  .dock .note { margin-left: auto; color: #94a3b8; }
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div class="shell">
+  <div class="top-bar">
+    <span class="brand">FEZ // FULL</span>
+    <button id="btnHost" type="button">建立房間</button>
+    <input id="roomInput" placeholder="輸入或貼上房號">
+    <button id="btnCopy" type="button" class="sec">複製房號</button>
+    <button id="btnJoin" type="button" class="sec">加入房間</button>
+    <button id="btnRematch" type="button" class="sec">重開對局</button>
+    <button id="btnWipeStash" type="button" class="warn">重置倉庫</button>
+    <div class="pill">
+      <span>狀態: <b id="status">單機練習(紅方AI)</b></span>
+      <span>陣營: <b id="side" style="color:var(--blue);">藍方(練習中)</b></span>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="hud-row">
+      <span>
+        藍堡 <b id="ab" style="color:var(--blue);">700</b> ｜ 
+        倉庫 <b id="stashVal" style="color:var(--gold);">0</b> 
+        撤離 <b id="extCount">0</b> ｜ 
+        我方 <b id="myHp">140/140</b> 
+        背包 <b id="myBag" style="color:var(--gold);">0</b>
+      </span>
+      <span class="cfg-inline">
+        重生基底(s) <input id="respBase" class="num-inp" type="number" min="1" max="20" value="4">
+        步進(s) <input id="respStep" class="num-inp" type="number" min="0" max="10" value="3">
+      </span>
+      <span>
+        紅堡 <b id="eb" style="color:var(--red);">700</b> ｜ 
+        敵礦 <b id="eMinesAlive" style="color:var(--red);">2/2</b> 
+        對手 <b id="foeStatus" style="color:var(--red);">0 礦</b>
+      </span>
+    </div>
+    <div class="hud-row" style="margin-bottom:5px;">
+      <span id="laneLabel">戰線均勢</span>
+      <span id="towerStat" style="color:#94a3b8;">防禦塔：藍 0 / 紅 0</span>
+    </div>
+    <div class="lane-bar">
+      <div id="laneFill" class="lane-fill"></div>
+      <div id="lanePin" class="lane-pin" style="left:50%;"></div>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="c" width="960" height="500"></canvas>
+  </div>
+
+  <div class="dock">
+    <span class="tag">[1] 礦工 (撤離+25%)</span>
+    <span class="tag">[2] 盾戰 (變身震暈)</span>
+    <span class="tag">[E] 盾擊暈眩 (5s CD)</span>
+    <span class="tag">[3] 泰坦 (50礦)</span>
+    <span class="tag">[4] 奇美拉 (80礦)</span>
+    <span class="tag">[T] 蓋塔 (30礦)</span>
+    <span class="tag">[X] 核爆</span>
+    <span id="roleCdTag" class="tag">變身CD：就緒</span>
+    <span id="saveNote" class="note">存檔：檢查中</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  var W = 960, H = 500;
+  var STASH_KEY = 'fez_p2p_side_stash_v1';
+  var ROLE_COOLDOWN_TICKS = 150;
+  var BASH_COOLDOWN_TICKS = 125;
+  var c = document.getElementById('c');
+  var ctx = c.getContext('2d');
+  var peer = null, conn = null, roleSide = 'ally', isHost = true, humanConnected = false;
+  var keys = {};
+  var aim = { x: W / 2, y: H / 2, fire: false };
+  var remoteInput = { up: false, down: false, left: false, right: false, aimX: W / 2, aimY: H / 2, fire: false };
+  var fx = [];
+  var lastSettledSeq = 0;
+
+  var storageOk = true;
+  var localStash = loadStash();
+  function defaultStash() { return { crystals: 0, extractions: 0, respBase: 4, respStep: 3 }; }
+  function loadStash() {
+    try {
+      var raw = window.localStorage.getItem(STASH_KEY);
+      if (!raw) return defaultStash();
+      var d = JSON.parse(raw);
+      return {
+        crystals: Math.max(0, Math.floor(Number(d && d.crystals) || 0)),
+        extractions: Math.max(0, Math.floor(Number(d && d.extractions) || 0)),
+        respBase: Math.max(1, Math.min(20, Number(d && d.respBase) || 4)),
+        respStep: Math.max(0, Math.min(10, Number(d && d.respStep) || 0))
+      };
+    } catch (_) {
+      storageOk = false;
+      return defaultStash();
+    }
+  }
+  function saveStash() {
+    try { window.localStorage.setItem(STASH_KEY, JSON.stringify(localStash)); storageOk = true; }
+    catch (_) { storageOk = false; }
+    syncStashUI();
+  }
+  function syncStashUI() {
+    document.getElementById('stashVal').textContent = localStash.crystals;
+    document.getElementById('extCount').textContent = localStash.extractions;
+    document.getElementById('respBase').value = localStash.respBase;
+    document.getElementById('respStep').value = localStash.respStep;
+    document.getElementById('saveNote').textContent = storageOk ? '存檔：本機已儲存' : '存檔：記憶體模式';
+  }
+
+  function readRespCfg() {
+    var b = Math.max(1, Math.min(20, Number(document.getElementById('respBase').value) || 4));
+    var s = Math.max(0, Math.min(10, Number(document.getElementById('respStep').value) || 0));
+    localStash.respBase = b; localStash.respStep = s; saveStash();
+    return { base: b, step: s };
+  }
+  document.getElementById('respBase').addEventListener('change', readRespCfg);
+  document.getElementById('respStep').addEventListener('change', readRespCfg);
+
+  function makePlayer(side) {
+    var isAlly = side === 'ally';
+    return {
+      x: isAlly ? 145 : W - 145, y: H / 2, r: 13, role: 'miner',
+      hp: 140, max: 140, bag: 0, ext: 0, cd: 0, roleCd: 0, bashCd: 0, stun: 0,
+      aim: isAlly ? 0 : Math.PI, deaths: 0, respawn: 0, aiTowerCd: 0, aiNukeCharge: 0
+    };
+  }
+  function makeMines() {
+    return [
+      { x: 255, y: 120, r: 22, label: '藍側礦', side: 'ally', hp: 1, max: 1, respawn: 0 },
+      { x: 255, y: 380, r: 22, label: '藍側礦', side: 'ally', hp: 1, max: 1, respawn: 0 },
+      { x: W / 2, y: H / 2, r: 28, label: '中礦', side: 'neutral', hp: 1, max: 1, respawn: 0 },
+      { x: W - 255, y: 120, r: 22, label: '紅側礦', side: 'enemy', hp: 220, max: 220, respawn: 0 },
+      { x: W - 255, y: 380, r: 22, label: '紅側礦', side: 'enemy', hp: 220, max: 220, respawn: 0 }
+    ];
+  }
+  function makeState() {
+    return {
+      tick: 0, over: '', ab: 700, eb: 700, eOre: 0, eSpawnAcc: 0,
+      mines: makeMines(), towers: [], units: [], bullets: [], extractEvent: null,
+      ally: makePlayer('ally'), enemy: makePlayer('enemy')
+    };
+  }
+  var g = makeState();
+
+  function dist(a, b, x, y) { return Math.hypot(a - x, b - y); }
+  function setStatus(t) { document.getElementById('status').textContent = t; }
+  function setSide(t, col) { var el = document.getElementById('side'); el.textContent = t; el.style.color = col || '#38bdf8'; }
+  function addRing(x, y, r, color) { fx.push({ type: 'ring', x: x, y: y, r: r, max: r * 2.4, color: color, life: 16, maxLife: 16 }); }
+  function addText(x, y, txt, color) { fx.push({ type: 'txt', x: x, y: y, txt: txt, color: color, life: 36, maxLife: 36 }); }
+
+  function stunEnemiesInRadius(side, radius, ticks, label) {
+    var p = g[side];
+    var foeSide = side === 'ally' ? 'enemy' : 'ally';
+    var foe = g[foeSide];
+    addRing(p.x, p.y, radius * 0.45, '#34d399');
+    if (foe.respawn <= 0 && dist(p.x, p.y, foe.x, foe.y) <= radius + foe.r) {
+      foe.stun = Math.max(foe.stun, ticks);
+      foe.aiNukeCharge = 0;
+      addText(foe.x, foe.y - 32, label, '#6ee7b7');
+    }
+    g.units.forEach(function (u) {
+      if (u.side === foeSide && dist(p.x, p.y, u.x, u.y) <= radius + 10) {
+        u.stun = Math.max(u.stun || 0, ticks);
+      }
+    });
+  }
+
+  function bindConn(dc) {
+    conn = dc;
+    conn.on('open', function () {
+      humanConnected = true;
+      if (isHost) { g = makeState(); lastSettledSeq = 0; conn.send({ type: 'state', state: g }); }
+      setStatus('已連線！真人對戰');
+    });
+    conn.on('data', function (msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'input' && isHost) remoteInput = msg.input;
+      if (msg.type === 'action' && isHost) {
+        if (msg.kind === 'rematch') { g = makeState(); lastSettledSeq = 0; }
+        else applyAction('enemy', msg);
+      }
+      if (msg.type === 'state' && !isHost) {
+        g = msg.state;
+        var ev = g && g.extractEvent;
+        if (ev && ev.seq && ev.seq !== lastSettledSeq) {
+          lastSettledSeq = ev.seq;
+          if (ev.side === roleSide) {
+            localStash.crystals += ev.gained; localStash.extractions += 1; saveStash();
+            addText(g[roleSide].x, g[roleSide].y - 30, '入庫 +' + ev.gained, '#fde68a');
+          }
+        }
+      }
+    });
+    conn.on('close', function () {
+      humanConnected = false; conn = null;
+      if (isHost) setStatus('對手斷線，紅方AI接管'); else setStatus('已斷線');
+    });
+  }
+
+  document.getElementById('btnHost').addEventListener('click', function () {
+    if (peer) peer.destroy();
+    humanConnected = false; lastSettledSeq = 0;
+    var id = 'fez-' + Math.random().toString(36).slice(2, 7);
+    peer = new Peer(id);
+    isHost = true; roleSide = 'ally'; g = makeState();
+    setSide('藍方(房主)', '#38bdf8'); setStatus('建立中(紅方AI)...');
+    peer.on('open', function (pid) { document.getElementById('roomInput').value = pid; setStatus('等待對手(紅方AI接管中)'); });
+    peer.on('connection', bindConn);
+    peer.on('error', function (e) { setStatus('錯誤: ' + e.type); });
+  });
+
+  document.getElementById('btnCopy').addEventListener('click', function () {
+    var val = document.getElementById('roomInput').value.trim();
+    if (val && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(function () { setStatus('已複製房號'); }).catch(function () {});
+    }
+  });
+
+  document.getElementById('btnJoin').addEventListener('click', function () {
+    var target = document.getElementById('roomInput').value.trim();
+    if (!target) return;
+    if (peer) peer.destroy();
+    peer = new Peer();
+    isHost = false; humanConnected = false; roleSide = 'enemy'; lastSettledSeq = 0;
+    setSide('紅方(客機)', '#fb7185'); setStatus('連線中...');
+    peer.on('open', function () { bindConn(peer.connect(target, { reliable: true })); });
+    peer.on('error', function (e) { setStatus('錯誤: ' + e.type); });
+  });
+
+  document.getElementById('btnRematch').addEventListener('click', function () {
+    if (isHost) { g = makeState(); lastSettledSeq = 0; }
+    else if (conn && conn.open) conn.send({ type: 'action', kind: 'rematch' });
+  });
+
+  document.getElementById('btnWipeStash').addEventListener('click', function () {
+    localStash = defaultStash();
+    try { window.localStorage.removeItem(STASH_KEY); } catch (_) {}
+    syncStashUI();
+  });
+
+  function detonateNuke(side) {
+    var p = g[side];
+    addRing(p.x, p.y, 130, '#ef4444');
+    addText(p.x, p.y - 34, (side === 'enemy' ? 'AI ' : '') + '核爆打擊', '#fca5a5');
+    var foeSide = side === 'ally' ? 'enemy' : 'ally', foe = g[foeSide];
+    if (foe.respawn <= 0 && dist(p.x, p.y, foe.x, foe.y) < 260) {
+      foe.hp -= 160; if (foe.hp <= 0) handlePlayerDeath(foeSide);
+    }
+    g.units = g.units.filter(function (u) { return !(u.side !== side && dist(u.x, u.y, p.x, p.y) < 260); });
+    g.towers = g.towers.filter(function (tw) {
+      if (tw.side !== side && dist(tw.x, tw.y, p.x, p.y) < 260) { p.bag += 15; addRing(tw.x, tw.y, 44, '#fb923c'); return false; }
+      return true;
+    });
+    g.mines.forEach(function (m) {
+      if (m.side !== side && m.hp > 0 && dist(m.x, m.y, p.x, p.y) < 260) {
+        m.hp -= 160; if (m.hp <= 0) { m.respawn = 500; p.bag += 18; addRing(m.x, m.y, 55, '#fbbf24'); }
+      }
+    });
+    if (side === 'ally' && dist(p.x, p.y, W - 74, H / 2) < 300) g.eb -= 260;
+    if (side === 'enemy' && dist(p.x, p.y, 74, H / 2) < 300) g.ab -= 260;
+    p.role = 'miner'; p.max = 140; p.hp = Math.min(p.hp, 140); p.r = 13; p.aiNukeCharge = 0; p.roleCd = ROLE_COOLDOWN_TICKS;
+  }
+
+  function applyAction(side, act) {
+    var p = g[side];
+    if (!p || g.over || p.respawn > 0 || p.stun > 0) return;
+    if (act.kind === 'role') {
+      if (act.role === p.role) return;
+      if (p.roleCd > 0) {
+        if (side === roleSide) addText(p.x, p.y - 24, '變身CD ' + (p.roleCd / 25).toFixed(1) + 's', '#cbd5e1');
+        return;
+      }
+      if (act.role === 'titan' && p.bag >= 50) {
+        p.bag -= 50; p.role = 'titan'; p.max = 300; p.hp = 300; p.r = 18; p.roleCd = ROLE_COOLDOWN_TICKS;
+        addRing(p.x, p.y, 26, '#c084fc'); addText(p.x, p.y - 24, '泰坦變身', '#e9d5ff');
+      } else if (act.role === 'chimera' && p.bag >= 80) {
+        p.bag -= 80; p.role = 'chimera'; p.max = 400; p.hp = 400; p.r = 21; p.roleCd = ROLE_COOLDOWN_TICKS;
+        addRing(p.x, p.y, 32, '#f43f5e'); addText(p.x, p.y - 26, (side === 'enemy' ? 'AI ' : '') + '奇美拉降臨', '#fda4af');
+      } else if (act.role === 'shield') {
+        p.role = 'shield'; p.max = 220; p.hp = 220; p.r = 14; p.roleCd = ROLE_COOLDOWN_TICKS; p.bashCd = BASH_COOLDOWN_TICKS;
+        addRing(p.x, p.y, 38, '#34d399'); addText(p.x, p.y - 22, (side === 'enemy' ? 'AI ' : '') + '盾戰震暈', '#a7f3d0');
+        stunEnemiesInRadius(side, 130, 40, '震暈 1.6s');
+      } else if (act.role === 'miner') {
+        p.role = 'miner'; p.max = 140; p.hp = Math.min(p.hp, 140); p.r = 13; p.roleCd = ROLE_COOLDOWN_TICKS;
+      }
+    } else if (act.kind === 'bash' && p.role === 'shield' && p.bashCd <= 0) {
+      p.bashCd = BASH_COOLDOWN_TICKS;
+      stunEnemiesInRadius(side, 115, 30, '盾擊暈眩');
+    } else if (act.kind === 'tower' && p.bag >= 30 && g.towers.length < 16) {
+      p.bag -= 30; g.towers.push({ x: p.x, y: p.y, side: side, hp: 180, max: 180, cd: 0, aim: 0 });
+      addRing(p.x, p.y, 24, side === 'ally' ? '#38bdf8' : '#fb7185');
+      addText(p.x, p.y - 20, (side === 'enemy' ? 'AI ' : '') + '防禦塔', '#7dd3fc');
+    } else if (act.kind === 'nuke' && p.role === 'chimera') {
+      detonateNuke(side);
+    }
+  }
+
+  function emitAction(kind, role) {
+    if (!roleSide) return;
+    var act = { type: 'action', kind: kind, role: role };
+    if (isHost) applyAction('ally', act);
+    else if (conn && conn.open) conn.send(act);
+  }
+
+  window.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase(); keys[k] = true;
+    if (k === '1') emitAction('role', 'miner');
+    if (k === '2') emitAction('role', 'shield');
+    if (k === 'e') emitAction('bash');
+    if (k === '3') emitAction('role', 'titan');
+    if (k === '4') emitAction('role', 'chimera');
+    if (k === 't') emitAction('tower');
+    if (k === 'x') emitAction('nuke');
+  });
+  window.addEventListener('keyup', function (e) { keys[(e.key || '').toLowerCase()] = false; });
+  c.addEventListener('mousemove', function (e) { var r = c.getBoundingClientRect(); aim.x = (e.clientX - r.left) * (W / r.width); aim.y = (e.clientY - r.top) * (H / r.height); });
+  c.addEventListener('mousedown', function (e) { if (e.button === 0) aim.fire = true; });
+  window.addEventListener('mouseup', function () { aim.fire = false; });
+
+  function localInput() {
+    return {
+      up: !!(keys['w'] || keys['arrowup']), down: !!(keys['s'] || keys['arrowdown']),
+      left: !!(keys['a'] || keys['arrowleft']), right: !!(keys['d'] || keys['arrowright']),
+      aimX: aim.x, aimY: aim.y, fire: aim.fire
+    };
+  }
+
+  function computeEnemyAI() {
+    var e = g.enemy, a = g.ally;
+    if (e.respawn > 0 || e.stun > 0) {
+      e.aiNukeCharge = 0;
+      return { left: false, right: false, up: false, down: false, aimX: a.x, aimY: a.y, fire: false };
+    }
+    if (e.bag >= 80 && e.role !== 'chimera' && e.roleCd <= 0) applyAction('enemy', { kind: 'role', role: 'chimera' });
+    else if (e.bag >= 50 && e.role === 'miner' && e.roleCd <= 0) applyAction('enemy', { kind: 'role', role: 'titan' });
+    else if (e.hp / e.max < 0.45 && e.bag < 50 && e.role !== 'shield' && e.roleCd <= 0) applyAction('enemy', { kind: 'role', role: 'shield' });
+
+    if (e.role === 'shield' && e.bashCd <= 0 && a.respawn <= 0 && dist(e.x, e.y, a.x, a.y) < 120) {
+      applyAction('enemy', { kind: 'bash' });
+    }
+
+    if (e.aiNukeCharge > 0) {
+      e.aiNukeCharge--;
+      if (e.aiNukeCharge === 0 && e.role === 'chimera') detonateNuke('enemy');
+      return { left: false, right: false, up: false, down: false, aimX: a.x, aimY: a.y, fire: false };
+    }
+    if (e.role === 'chimera' && ((a.respawn <= 0 && dist(e.x, e.y, a.x, a.y) < 195) || dist(e.x, e.y, 74, H / 2) < 225)) {
+      e.aiNukeCharge = 25;
+      addText(e.x, e.y - 36, '核爆警示 1.0s', '#fca5a5');
+      return { left: false, right: false, up: false, down: false, aimX: a.x, aimY: a.y, fire: false };
+    }
+
+    var enemyTowers = g.towers.filter(function (t) { return t.side === 'enemy'; }).length;
+    if (e.aiTowerCd > 0) e.aiTowerCd--;
+    if (e.bag >= 30 && enemyTowers < 5 && e.aiTowerCd <= 0 && e.x > W * 0.45) {
+      applyAction('enemy', { kind: 'tower' }); e.aiTowerCd = 180;
+    }
+
+    var tx = e.bag >= 75 ? W - 74 : W / 2, ty = e.bag >= 75 ? 78 : H / 2;
+    if (e.bag < 75 && g.mines[3].hp > 0 && dist(e.x, e.y, g.mines[3].x, g.mines[3].y) < 160) { tx = g.mines[3].x; ty = g.mines[3].y; }
+    else if (a.respawn <= 0 && dist(e.x, e.y, a.x, a.y) < 220 && e.bag < 75) { tx = a.x; ty = a.y; }
+    var dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy);
+    return {
+      left: d > 25 && dx < -8, right: d > 25 && dx > 8, up: d > 25 && dy < -8, down: d > 25 && dy > 8,
+      aimX: a.x, aimY: a.y, fire: a.respawn <= 0 && dist(e.x, e.y, a.x, a.y) < 330
+    };
+  }
+
+  function handlePlayerDeath(side) {
+    var p = g[side];
+    if (p.respawn > 0) return;
+    p.deaths += 1;
+    var sec = Math.min(25, localStash.respBase + (p.deaths - 1) * localStash.respStep);
+    p.respawn = sec * 25;
+    p.bag = 0; p.ext = 0; p.role = 'miner'; p.max = 140; p.hp = 0; p.r = 13; p.aiNukeCharge = 0; p.roleCd = 0; p.stun = 0;
+    addRing(p.x, p.y, 44, '#ef4444');
+    addText(p.x, p.y - 24, '重生 ' + sec + 's (第' + p.deaths + '死)', '#fca5a5');
+  }
+
+  function stepHost() {
+    g.tick++;
+    var aliveEnemyMines = 0;
+    g.mines.forEach(function (m) {
+      if (m.side === 'enemy') {
+        if (m.hp <= 0) { if (--m.respawn <= 0) { m.hp = m.max; addRing(m.x, m.y, 40, '#fb7185'); } }
+        else aliveEnemyMines++;
+      }
+    });
+    var oreFactor = aliveEnemyMines === 2 ? 1 : (aliveEnemyMines === 1 ? 0.5 : 0.15);
+
+    g.eSpawnAcc += oreFactor;
+    if (g.eSpawnAcc >= 110) {
+      g.eSpawnAcc -= 110;
+      g.units.push({ x: 118, y: 220 + Math.random() * 60, hp: 70, side: 'ally', cd: 0, stun: 0, aim: 0 });
+      g.units.push({ x: W - 118, y: 220 + Math.random() * 60, hp: 70, side: 'enemy', cd: 0, stun: 0, aim: Math.PI });
+    }
+    g.eOre += 0.08 * oreFactor;
+
+    ['ally', 'enemy'].forEach(function (side) {
+      var p = g[side];
+      if (p.roleCd > 0) p.roleCd--;
+      if (p.bashCd > 0) p.bashCd--;
+      if (p.stun > 0) p.stun--;
+      if (p.respawn > 0) {
+        p.respawn--;
+        if (p.respawn === 0) { p.x = side === 'ally' ? 145 : W - 145; p.y = H / 2; p.hp = p.max; addRing(p.x, p.y, 34, side === 'ally' ? '#38bdf8' : '#fb7185'); }
+      }
+    });
+
+    if (!g.over) {
+      var enemyInp = (conn && conn.open && humanConnected) ? remoteInput : computeEnemyAI();
+      var inputs = { ally: localInput(), enemy: enemyInp };
+      ['ally', 'enemy'].forEach(function (side) {
+        if (g.over) return;
+        var p = g[side], inp = inputs[side];
+        if (p.respawn > 0 || p.stun > 0) return;
+
+        var spd = p.role === 'miner' ? 3.6 : (p.role === 'shield' ? 2.7 : (p.role === 'chimera' ? 3.3 : 3.1));
+        var dx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0), dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+        if (dx || dy) { var n = Math.hypot(dx, dy); p.x = Math.max(20, Math.min(W - 20, p.x + dx / n * spd)); p.y = Math.max(20, Math.min(H - 20, p.y + dy / n * spd)); }
+        p.aim = Math.atan2(inp.aimY - p.y, inp.aimX - p.x);
+
+        g.mines.forEach(function (m) {
+          if (m.side === 'enemy' && m.hp <= 0) return;
+          if (dist(p.x, p.y, m.x, m.y) < m.r + p.r + 22) {
+            if (m.side !== side && m.side !== 'neutral') { p.bag += (p.role === 'miner' ? 0.26 : 0.12); g.eOre = Math.max(0, g.eOre - 0.12); }
+            else p.bag += (m.side === 'neutral' ? 0.36 : 0.24) * (p.role === 'miner' ? 1.4 : 0.65);
+          }
+        });
+
+        var ex = side === 'ally' ? 74 : W - 74;
+        if (dist(p.x, p.y, ex, 78) < 42) {
+          p.ext += 1 / 25;
+          if (p.ext >= 3) {
+            var bagSnapshot = Math.floor(p.bag);
+            var gained = Math.floor(bagSnapshot * (p.role === 'miner' ? 1.25 : 1.0));
+            p.bag = 0; p.ext = 0;
+            g.extractEvent = { seq: g.tick, side: side, gained: gained };
+            if (side === 'ally') { localStash.crystals += gained; localStash.extractions += 1; saveStash(); addText(p.x, p.y - 30, '入庫 +' + gained, '#fde68a'); }
+            g.over = (side === 'ally' ? '藍方' : (humanConnected ? '紅方' : '紅方(AI)')) + ' 撤離成功！結算 +' + gained + ' 礦';
+          }
+        } else p.ext = 0;
+
+        if (p.cd > 0) p.cd--;
+        if (inp.fire && p.cd <= 0) {
+          g.bullets.push({ x: p.x, y: p.y, vx: Math.cos(p.aim) * 11.5, vy: Math.sin(p.aim) * 11.5, side: side, dmg: p.role === 'chimera' ? 40 : (p.role === 'titan' ? 28 : 11), life: 45 });
+          p.cd = p.role === 'chimera' ? 8 : 10;
+        }
+      });
+
+      g.towers.forEach(function (tw) {
+        if (tw.cd > 0) tw.cd--;
+        var foeSide = tw.side === 'ally' ? 'enemy' : 'ally';
+        var u = g.units.find(function (o) { return o.side === foeSide && dist(o.x, o.y, tw.x, tw.y) < 220; });
+        var foeP = g[foeSide];
+        var target = u || (foeP.respawn <= 0 && dist(foeP.x, foeP.y, tw.x, tw.y) < 200 ? foeP : null);
+        if (target) {
+          tw.aim = Math.atan2(target.y - tw.y, target.x - tw.x);
+          if (tw.cd <= 0) { g.bullets.push({ x: tw.x, y: tw.y, vx: Math.cos(tw.aim) * 9.5, vy: Math.sin(tw.aim) * 9.5, side: tw.side, dmg: 18, life: 36 }); tw.cd = 18; }
+        }
+      });
+
+      g.units.forEach(function (u) {
+        if (u.stun > 0) { u.stun--; return; }
+        var foeSide = u.side === 'ally' ? 'enemy' : 'ally';
+        var tx = foeSide === 'enemy' ? W - 74 : 74, ty = H / 2;
+        var o = g.units.find(function (e) { return e.side === foeSide && dist(e.x, e.y, u.x, u.y) < 155; });
+        if (o) { tx = o.x; ty = o.y; }
+        var d = dist(u.x, u.y, tx, ty), a = Math.atan2(ty - u.y, tx - u.x);
+        u.aim = a;
+        if (d > 85) { u.x += Math.cos(a) * 1.55; u.y += Math.sin(a) * 1.55; }
+        else if (++u.cd % 34 === 0) g.bullets.push({ x: u.x, y: u.y, vx: Math.cos(a) * 7.2, vy: Math.sin(a) * 7.2, side: u.side, dmg: 8, life: 38 });
+      });
+
+      g.bullets = g.bullets.filter(function (b) {
+        b.x += b.vx; b.y += b.vy; b.life--;
+        if (b.life <= 0) return false;
+        var foeSide = b.side === 'ally' ? 'enemy' : 'ally', foeP = g[foeSide];
+        if (foeP.respawn <= 0 && dist(foeP.x, foeP.y, b.x, b.y) < foeP.r + 3) {
+          foeP.hp -= foeP.role === 'shield' ? b.dmg * 0.35 : b.dmg;
+          if (foeP.hp <= 0) handlePlayerDeath(foeSide);
+          return false;
+        }
+        var hit = g.units.find(function (u) { return u.side === foeSide && dist(u.x, u.y, b.x, b.y) < 13; });
+        if (hit) { hit.hp -= b.dmg; return false; }
+        for (var tIdx = g.towers.length - 1; tIdx >= 0; tIdx--) {
+          var tw = g.towers[tIdx];
+          if (tw.side === foeSide && dist(tw.x, tw.y, b.x, b.y) < 16) {
+            tw.hp -= b.dmg;
+            if (tw.hp <= 0) { g.towers.splice(tIdx, 1); g[b.side].bag += 15; addRing(tw.x, tw.y, 44, '#fb923c'); addText(tw.x, tw.y - 20, '拆塔 +15', '#fed7aa'); }
+            return false;
+          }
+        }
+        for (var i = 0; i < g.mines.length; i++) {
+          var m = g.mines[i];
+          if (m.side === 'enemy' && b.side === 'ally' && m.hp > 0 && dist(m.x, m.y, b.x, b.y) < m.r + 5) {
+            m.hp -= b.dmg;
+            if (m.hp <= 0) { m.respawn = 500; g.ally.bag += 18; addRing(m.x, m.y, 55, '#fbbf24'); addText(m.x, m.y - 20, '拆礦 +18', '#fde68a'); }
+            return false;
+          }
+        }
+        if (foeSide === 'enemy' && dist(W - 74, H / 2, b.x, b.y) < 36) { g.eb -= b.dmg; return false; }
+        if (foeSide === 'ally' && dist(74, H / 2, b.x, b.y) < 36) { g.ab -= b.dmg; return false; }
+        return true;
+      });
+      g.units = g.units.filter(function (u) { return u.hp > 0; });
+      if (g.eb <= 0) g.over = '藍方摧毀敵堡，勝利！';
+      else if (g.ab <= 0) g.over = '紅方摧毀我堡，勝利！';
+    }
+    if (conn && conn.open) conn.send({ type: 'state', state: g });
+  }
+
+  function drawBase(x, y, hp, max, isAlly) {
+    var col = isAlly ? '#38bdf8' : '#fb7185';
+    var grad = ctx.createRadialGradient(x, y, 8, x, y, 64);
+    grad.addColorStop(0, isAlly ? 'rgba(56,189,248,0.35)' : 'rgba(251,113,133,0.35)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(x, y, 64, 0, 7); ctx.fill();
+    ctx.fillStyle = isAlly ? '#1d4ed8' : '#be123c'; ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, 34, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(x - 32, y - 48, 64, 7);
+    ctx.fillStyle = col; ctx.fillRect(x - 32, y - 48, 64 * Math.max(0, hp / max), 7);
+  }
+
+  function drawExtract(x, y, ext, label) {
+    ctx.fillStyle = 'rgba(16,185,129,0.16)'; ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 40, 0, 7); ctx.fill(); ctx.stroke();
+    if (ext > 0) {
+      ctx.strokeStyle = '#a7f3d0'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(x, y, 45, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2) * (ext / 3)); ctx.stroke();
+    }
+    ctx.fillStyle = '#d1fae5'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, x, y + 4); ctx.textAlign = 'left';
+  }
+
+  function drawPlayer(p, isAlly) {
+    if (!p) return;
+    if (p.respawn > 0) {
+      ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText((isAlly ? '藍' : '紅') + '重生 ' + Math.ceil(p.respawn / 25) + 's', isAlly ? 145 : W - 145, H / 2 + 56);
+      ctx.textAlign = 'left'; return;
+    }
+    if (p.aiNukeCharge > 0) {
+      var prog = 1 - p.aiNukeCharge / 25;
+      ctx.strokeStyle = '#ef4444'; ctx.fillStyle = 'rgba(239,68,68,0.16)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 40 + prog * 220, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    var col = p.role === 'chimera' ? '#f43f5e' : (p.role === 'titan' ? '#c084fc' : (p.role === 'shield' ? '#34d399' : (isAlly ? '#38bdf8' : '#fb7185')));
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.aim || 0);
+    ctx.fillStyle = '#e2e8f0'; ctx.fillRect(p.r - 2, -3, 12, 6); ctx.restore();
+    ctx.fillStyle = col; ctx.strokeStyle = p.stun > 0 ? '#fef08a' : '#f8fafc'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(p.x - 18, p.y - p.r - 11, 36, 5);
+    ctx.fillStyle = isAlly ? '#38bdf8' : '#fb7185'; ctx.fillRect(p.x - 18, p.y - p.r - 11, 36 * Math.max(0, p.hp / p.max), 5);
+    if (p.stun > 0) {
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('暈眩 ' + (p.stun / 25).toFixed(1) + 's', p.x, p.y - p.r - 18); ctx.textAlign = 'left';
+    }
+  }
+
+  syncStashUI();
+
+  setInterval(function () {
+    if (isHost) stepHost();
+    else if (conn && conn.open) conn.send({ type: 'input', input: localInput() });
+
+    ctx.clearRect(0, 0, W, H);
+    var lg = ctx.createLinearGradient(0, 0, W, 0);
+    lg.addColorStop(0, 'rgba(37,99,235,0.14)'); lg.addColorStop(0.5, 'rgba(15,23,42,0)'); lg.addColorStop(1, 'rgba(225,29,72,0.14)');
+    ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(148,163,184,0.08)'; ctx.lineWidth = 1;
+    for (var x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (var y = 0; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    drawExtract(74, 78, g.ally ? g.ally.ext : 0, '撤離');
+    drawExtract(W - 74, 78, g.enemy ? g.enemy.ext : 0, '撤離');
+
+    var pulse = Math.sin((g.tick || 0) * 0.12) * 4;
+    (g.mines || []).forEach(function (m) {
+      if (m.side === 'enemy' && m.hp <= 0) {
+        ctx.strokeStyle = 'rgba(251,113,133,0.45)'; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#fda4af'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('重生 ' + Math.ceil(m.respawn / 25) + 's', m.x, m.y + 4); ctx.textAlign = 'left'; return;
+      }
+      var col = m.side === 'neutral' ? '#fbbf24' : (m.side === 'enemy' ? '#ef4444' : '#f59e0b');
+      ctx.fillStyle = col; ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(m.x, m.y, m.r + pulse * 0.4, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = m.side === 'enemy' ? '#fff' : '#451a03'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(m.label, m.x, m.y + 4); ctx.textAlign = 'left';
+      if (m.side === 'enemy') {
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(m.x - 20, m.y - m.r - 10, 40, 4);
+        ctx.fillStyle = '#fb7185'; ctx.fillRect(m.x - 20, m.y - m.r - 10, 40 * Math.max(0, m.hp / m.max), 4);
+      }
+    });
+
+    drawBase(74, H / 2, g.ab, 700, true);
+    drawBase(W - 74, H / 2, g.eb, 700, false);
+
+    var allyTw = 0, enemyTw = 0;
+    (g.towers || []).forEach(function (t) {
+      if (t.side === 'ally') allyTw++; else enemyTw++;
+      ctx.strokeStyle = t.side === 'ally' ? 'rgba(56,189,248,0.14)' : 'rgba(251,113,133,0.14)';
+      ctx.beginPath(); ctx.arc(t.x, t.y, 120, 0, 7); ctx.stroke();
+      ctx.fillStyle = t.side === 'ally' ? '#0284c7' : '#be123c'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5;
+      ctx.fillRect(t.x - 10, t.y - 10, 20, 20); ctx.strokeRect(t.x - 10, t.y - 10, 20, 20);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(t.x - 14, t.y - 17, 28, 4);
+      ctx.fillStyle = t.side === 'ally' ? '#38bdf8' : '#fb7185'; ctx.fillRect(t.x - 14, t.y - 17, 28 * Math.max(0, (t.hp || 180) / (t.max || 180)), 4);
+    });
+
+    (g.units || []).forEach(function (u) {
+      ctx.fillStyle = u.stun > 0 ? '#fef08a' : (u.side === 'ally' ? '#60a5fa' : '#fb7185');
+      ctx.beginPath(); ctx.arc(u.x, u.y, 8, 0, 7); ctx.fill();
+    });
+    drawPlayer(g.ally, true);
+    drawPlayer(g.enemy, false);
+    (g.bullets || []).forEach(function (b) { ctx.strokeStyle = b.side === 'ally' ? '#7dd3fc' : '#fda4af'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 1.4, b.y - b.vy * 1.4); ctx.stroke(); });
+
+    fx = fx.filter(function (f) {
+      var t = f.life / f.maxLife;
+      ctx.globalAlpha = Math.max(0, t);
+      if (f.type === 'ring') { ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.max * (1 - t * 0.7), 0, 7); ctx.stroke(); }
+      else { ctx.fillStyle = f.color; ctx.font = 'bold 13px sans-serif'; ctx.fillText(f.txt, f.x - 18, f.y - (1 - t) * 26); }
+      ctx.globalAlpha = 1;
+      return --f.life > 0;
+    });
+
+    if (g.over) {
+      ctx.fillStyle = 'rgba(7,11,18,0.82)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(g.over, W / 2, H / 2 - 12);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '15px sans-serif';
+      ctx.fillText('點擊上方「重開對局」開始下一輪', W / 2, H / 2 + 24); ctx.textAlign = 'left';
+    }
+
+    var me = g[roleSide] || g.ally;
+    var foe = roleSide === 'ally' ? g.enemy : g.ally;
+    var aliveEM = (g.mines || []).filter(function (m) { return m.side === 'enemy' && m.hp > 0; }).length;
+    document.getElementById('ab').textContent = Math.max(0, Math.floor(g.ab));
+    document.getElementById('eb').textContent = Math.max(0, Math.floor(g.eb));
+    document.getElementById('myHp').textContent = me ? (me.respawn > 0 ? '重生 ' + Math.ceil(me.respawn / 25) + 's' : Math.max(0, Math.floor(me.hp)) + '/' + me.max) : '-';
+    document.getElementById('myBag').textContent = me ? Math.floor(me.bag) : 0;
+    document.getElementById('roleCdTag').textContent = (me && me.roleCd > 0) ? ('變身CD：' + (me.roleCd / 25).toFixed(1) + 's') : '變身CD：就緒';
+    document.getElementById('foeStatus').textContent = foe
+      ? (foe.respawn > 0 ? '重生 ' + Math.ceil(foe.respawn / 25) + 's' : Math.floor(foe.bag) + ' 礦 (' + foe.role + ')')
+      : '0 礦';
+    document.getElementById('eMinesAlive').textContent = aliveEM + '/2';
+    document.getElementById('towerStat').textContent = '防禦塔：藍 ' + allyTw + ' / 紅 ' + enemyTw;
+
+    var aScore = (g.ab / 700) * 4 + (g.units || []).filter(function (u) { return u.side === 'ally'; }).length;
+    var eScore = (g.eb / 700) * 4 + (g.units || []).filter(function (u) { return u.side === 'enemy'; }).length;
+    var pct = Math.max(12, Math.min(88, Math.round((aScore / Math.max(0.1, aScore + eScore)) * 100)));
+    document.getElementById('laneFill').style.width = pct + '%';
+    document.getElementById('lanePin').style.left = pct + '%';
+    document.getElementById('laneLabel').textContent = pct >= 60 ? '藍方壓制中' : (pct <= 40 ? '紅方壓制中' : '戰線均勢');
+  }, 40);
+})();
+</script>
+</body>
+</html>
